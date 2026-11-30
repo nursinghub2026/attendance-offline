@@ -1,8 +1,8 @@
-/* مساعد إذن الموقع — نسخة تجريبية (staging)
+/* مساعد إذن الموقع
    بيكشف حالة إذن الموقع وبيظهر بطاقة إرشاد للطالب:
    - prompt: زرار واحد يطلب الإذن من المتصفح
    - granted: تأكيد أخضر صغير
-   - denied: خطوات قصيرة حسب الجهاز (آيفون/أندرويد) + زرار إعادة محاولة */
+   - denied: خطوات قصيرة حسب الجهاز (آيفون/أندرويد) مع مبدّل بينهم + زرار إعادة محاولة */
 (function () {
   'use strict';
 
@@ -21,16 +21,10 @@
   var LOCK_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:22px;height:22px;flex:none"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
 
   var STEPS = {
-    ios_safari: [
+    ios: [
       'دوس على أيقونة <b dir="ltr">aA</b> (أو أيقونة الصفحة) في شريط العنوان فوق.',
       'اختار <b>إعدادات الموقع الإلكتروني</b> (Website Settings).',
       'خلي <b>الموقع</b> (Location) = <b>سماح</b> (Allow).',
-      'ارجع للصفحة دي ودوس <b>إعادة المحاولة</b> تحت.'
-    ],
-    ios_chrome: [
-      'افتح <b>إعدادات الموبايل</b> (Settings).',
-      'انزل لحد <b>Chrome</b> ودوس عليها.',
-      'دوس على <b>الموقع</b> (Location) واختار <b>أثناء الاستخدام</b> (While Using the App).',
       'ارجع للصفحة دي ودوس <b>إعادة المحاولة</b> تحت.'
     ],
     android: [
@@ -39,25 +33,19 @@
       'فعّل <b>الموقع</b> (Location).',
       'اتأكد إن <b>الـGPS</b> شغال في إعدادات الموبايل نفسه (قائمة الإعدادات السريعة).',
       'ارجع للصفحة دي ودوس <b>إعادة المحاولة</b> تحت.'
-    ],
-    other: [
-      'افتح <b>إعدادات الموقع</b> في المتصفح (من الأيقونة جنب الرابط).',
-      'اسمح بـ<b>الموقع</b> (Location) للصفحة دي.',
-      'ارجع للصفحة ودوس <b>إعادة المحاولة</b> تحت.'
     ]
   };
+  var IOS_CHROME_NOTE = 'لو بتستخدم <b>Chrome على الآيفون</b>: إعدادات الموبايل ← Chrome ← الموقع ← «أثناء الاستخدام» (While Using the App)، وبعدين ارجع ودوس إعادة المحاولة.';
   var EXTRA_LINE = 'لو لسه مش شغال بعد الخطوات: اعمل <b>تحديث للصفحة</b> (اسحب لفوق)، ولو المشكلة مستمرة كلم المسؤول.';
 
-  var el = null, permStatus = null, currentState = null, busy = false, forcedPlatform = null;
+  var el = null, permStatus = null, currentState = null, busy = false;
+  var forcedPlatform = null, deniedTab = null;
 
-  function platformKey() {
+  function detectedPlatform() {
     if (forcedPlatform) return forcedPlatform;
-    if (isIOS()) return isChromeIOS() ? 'ios_chrome' : 'ios_safari';
-    if (isAndroid()) return 'android';
-    return 'other';
+    if (isIOS()) return 'ios';
+    return 'android';
   }
-
-  function esc(s) { return String(s).replace(/</g, '&lt;'); }
 
   function shell(inner, tone) {
     var border = tone === 'green' ? 'border-emerald-300 bg-emerald-50' : tone === 'red' ? 'border-rose-300 bg-rose-50' : 'border-gold-400 bg-gold-200/30';
@@ -88,16 +76,25 @@
       '<button type="button" id="lh-hide" class="text-emerald-600 text-lg leading-none px-1" aria-label="إخفاء">×</button></div>';
   }
 
+  function tabBtn(platform, label, active) {
+    return '<button type="button" data-lh-tab="' + platform + '" class="flex-1 py-2 rounded-xl text-sm font-extrabold transition ' +
+      (active ? 'bg-ink-900 text-gold-300 shadow' : 'bg-white/70 text-slate-500 border border-slate-200') + '">' + label + '</button>';
+  }
+
   function renderDenied() {
-    var key = platformKey();
-    var steps = STEPS[key] || STEPS.other;
+    var tab = deniedTab || detectedPlatform();
+    deniedTab = tab;
+    var steps = STEPS[tab];
     var list = steps.map(function (s, i) {
       return '<li class="flex gap-2.5 items-start"><span class="flex-none w-6 h-6 rounded-full bg-ink-900 text-gold-300 text-[12px] font-extrabold flex items-center justify-center mt-0.5">' + (i + 1) + '</span><span class="text-sm leading-7 text-slate-700">' + s + '</span></li>';
     }).join('');
+    var chromeNote = tab === 'ios' ? '<p class="text-xs leading-6 text-slate-500 bg-white/60 border border-slate-200 rounded-xl px-3 py-2">' + IOS_CHROME_NOTE + '</p>' : '';
     return shell(
       titleRow(LOCK_SVG, 'إذن الموقع مقفول من المتصفح', 'text-rose-700') +
-      '<p class="text-sm leading-7 text-slate-600">المتصفح حافظ رفض الموقع للصفحة دي، فمش هينفع نحدد مكانك غير لما تسمح بيه يدوي من الإعدادات:</p>' +
+      '<p class="text-sm leading-7 text-slate-600">المتصفح حافظ رفض الموقع للصفحة دي، فمش هينفع نحدد مكانك غير لما تسمح بيه يدوي من الإعدادات. اختار جهازك:</p>' +
+      '<div class="flex gap-2">' + tabBtn('ios', 'آيفون', tab === 'ios') + tabBtn('android', 'أندرويد', tab === 'android') + '</div>' +
       '<ol class="space-y-2">' + list + '</ol>' +
+      chromeNote +
       '<p id="lh-still" class="hidden text-xs font-extrabold text-rose-600">لسه مقفول — راجع الخطوات فوق وتأكد إنك حفظت التغيير.</p>' +
       goldBtn('lh-retry', 'إعادة المحاولة') +
       '<p class="text-[11px] text-slate-400 leading-5">' + EXTRA_LINE + '</p>',
@@ -121,6 +118,9 @@
     if (retry) retry.addEventListener('click', retryCheck);
     var hide = document.getElementById('lh-hide');
     if (hide) hide.addEventListener('click', function () { el.classList.add('hidden'); });
+    document.querySelectorAll('[data-lh-tab]').forEach(function (b) {
+      b.addEventListener('click', function () { deniedTab = b.getAttribute('data-lh-tab'); render('denied'); });
+    });
   }
 
   function requestOnce() {
@@ -178,7 +178,7 @@
 
   // واجهة للمعاينة والاختبار
   window.__locHelper = {
-    setState: function (state, platform) { forcedPlatform = platform || null; mount(); render(state); },
+    setState: function (state, platform) { forcedPlatform = platform || null; deniedTab = null; mount(); render(state); },
     state: function () { return currentState; }
   };
 

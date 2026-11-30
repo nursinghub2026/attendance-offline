@@ -35,7 +35,6 @@
       'ارجع للصفحة دي ودوس <b>إعادة المحاولة</b> تحت.'
     ]
   };
-  var IOS_CHROME_NOTE = 'لو بتستخدم <b>Chrome على الآيفون</b>: إعدادات الموبايل ← Chrome ← الموقع ← «أثناء الاستخدام» (While Using the App)، وبعدين ارجع ودوس إعادة المحاولة.';
   var EXTRA_LINE = 'لو لسه مش شغال بعد الخطوات: اعمل <b>تحديث للصفحة</b> (اسحب لفوق)، ولو المشكلة مستمرة كلم المسؤول.';
 
   var el = null, permStatus = null, currentState = null, busy = false;
@@ -88,13 +87,11 @@
     var list = steps.map(function (s, i) {
       return '<li class="flex gap-2.5 items-start"><span class="flex-none w-6 h-6 rounded-full bg-ink-900 text-gold-300 text-[12px] font-extrabold flex items-center justify-center mt-0.5">' + (i + 1) + '</span><span class="text-sm leading-7 text-slate-700">' + s + '</span></li>';
     }).join('');
-    var chromeNote = tab === 'ios' ? '<p class="text-xs leading-6 text-slate-500 bg-white/60 border border-slate-200 rounded-xl px-3 py-2">' + IOS_CHROME_NOTE + '</p>' : '';
     return shell(
       titleRow(LOCK_SVG, 'إذن الموقع مقفول من المتصفح', 'text-rose-700') +
       '<p class="text-sm leading-7 text-slate-600">المتصفح حافظ رفض الموقع للصفحة دي، فمش هينفع نحدد مكانك غير لما تسمح بيه يدوي من الإعدادات. اختار جهازك:</p>' +
       '<div class="flex gap-2">' + tabBtn('ios', 'آيفون', tab === 'ios') + tabBtn('android', 'أندرويد', tab === 'android') + '</div>' +
       '<ol class="space-y-2">' + list + '</ol>' +
-      chromeNote +
       '<p id="lh-still" class="hidden text-xs font-extrabold text-rose-600">لسه مقفول — راجع الخطوات فوق وتأكد إنك حفظت التغيير.</p>' +
       goldBtn('lh-retry', 'إعادة المحاولة') +
       '<p class="text-[11px] text-slate-400 leading-5">' + EXTRA_LINE + '</p>',

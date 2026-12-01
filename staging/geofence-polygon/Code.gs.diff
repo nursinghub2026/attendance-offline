@@ -1,0 +1,84 @@
+--- /tmp/offline_code.gs	2026-12-01 12:23:21.901757850 +0200
++++ /tmp/stage/Code.gs	2026-12-01 12:26:38.202290199 +0200
+@@ -32,6 +32,53 @@
+   return { lat: +(p.getProperty('LAT') || COLLEGE.lat), lng: +(p.getProperty('LNG') || COLLEGE.lng),
+     radius: +(p.getProperty('RADIUS') || DEF_RADIUS), maxAcc: +(p.getProperty('MAXACC') || DEF_MAXACC) };
+ }
++// ===== سياج الكلية متعدد الأضلاع (اختياري) =====
++// POLY في Script Properties: [[lat,lng],[lat,lng],...] بترتيب الحدود (مش متقاطع).
++// لو POLY فاضي أو مش موجود، النظام بيرجع تلقائيًا للدايرة القديمة (RADIUS/LAT/LNG).
++function poly_() {
++  var raw = P_().getProperty('POLY');
++  if (!raw) return null;
++  try {
++    var a = JSON.parse(raw);
++    if (!a || !a.length || a.length < 3) return null;
++    var out = [];
++    for (var i = 0; i < a.length; i++) {
++      var la = +a[i][0], ln = +a[i][1];
++      if (!isFinite(la) || !isFinite(ln) || Math.abs(la) > 90 || Math.abs(ln) > 180) return null;
++      out.push([la, ln]);
++    }
++    return out;
++  } catch (e) { return null; }
++}
++// النقطة جوه المضلع؟ (ray casting)
++function inPoly_(lat, lng, poly) {
++  var c = false;
++  for (var i = 0, j = poly.length - 1; i < poly.length; j = i++) {
++    var yi = poly[i][0], xi = poly[i][1], yj = poly[j][0], xj = poly[j][1];
++    if (((yi > lat) !== (yj > lat)) && (lng < (xj - xi) * (lat - yi) / (yj - yi) + xi)) c = !c;
++  }
++  return c;
++}
++// مسافة بالمتر من نقطة لضلع واحد
++function segDist_(lat, lng, a, b) {
++  var ky = 110574, kx = 111320 * Math.cos(rad_(lat));
++  var ax = (a[1] - lng) * kx, ay = (a[0] - lat) * ky;
++  var bx = (b[1] - lng) * kx, by = (b[0] - lat) * ky;
++  var dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
++  var t = L > 0 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L)) : 0;
++  var px = ax + t * dx, py = ay + t * dy;
++  return Math.sqrt(px * px + py * py);
++}
++// أقرب مسافة بالمتر من النقطة لحدود المضلع
++function edgeDist_(lat, lng, poly) {
++  var best = Infinity;
++  for (var i = 0, j = poly.length - 1; i < poly.length; j = i++) {
++    var d = segDist_(lat, lng, poly[j], poly[i]);
++    if (d < best) best = d;
++  }
++  return best;
++}
++
+ function adminPass_() { return P_().getProperty('ADMIN_PASS') || 'admin123'; }
+ function isAdmin_(b) { var p = adminPass_(); return !!p && String(b.adminKey || '') === p; }
+ function rad_(d) { return d * Math.PI / 180; }
+@@ -93,7 +140,7 @@
+     var rows = read('att_Courses').filter(function (r) { return String(r[0]).trim(); });
+     return { courses: rows.length ? rows.map(function (r) { return { name: String(r[0]), doctors: String(r[1] || '').split('|').map(function (s) { return s.trim(); }).filter(Boolean) }; }) : DEFAULT_COURSES };
+   },
+-  config: function () { return { cfg: cfg_(), now: Date.now() }; },
++  config: function () { return { cfg: cfg_(), poly: poly_(), now: Date.now() }; },
+ 
+   addRecord: function (b) {
+     var c = cfg_(), s = findS(b.sessionId);
+@@ -113,9 +160,16 @@
+       else if (dev && String(r[4]) === dev) other = true;
+     });
+     if (other) throw new Error('device_used');
+-    var d = dist_(c.lat, c.lng, lat, lng);
++    var poly = poly_(), d, status, slack = Math.min(acc, c.maxAcc);
+     // بنخصم دقة الـGPS من المسافة: فائدة الشك للطالب. مفيش حد يتحسب "برا" ظلم.
+-    var status = (d - Math.min(acc, c.maxAcc)) <= c.radius ? 'in' : 'out';
++    if (poly) {
++      var inside = inPoly_(lat, lng, poly);
++      d = edgeDist_(lat, lng, poly);
++      status = (inside || d <= slack) ? 'in' : 'out';
++    } else {
++      d = dist_(c.lat, c.lng, lat, lng);
++      status = (d - slack) <= c.radius ? 'in' : 'out';
++    }
+     if (mine >= 0) {
+       var m = recs[mine];
+       if (String(m[9] || 'in') === 'in' || String(m[10]) === '1') {

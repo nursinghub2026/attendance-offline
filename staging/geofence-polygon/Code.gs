@@ -141,6 +141,17 @@ var A = {
     return { courses: rows.length ? rows.map(function (r) { return { name: String(r[0]), doctors: String(r[1] || '').split('|').map(function (s) { return s.trim(); }).filter(Boolean) }; }) : DEFAULT_COURSES };
   },
   config: function () { return { cfg: cfg_(), poly: poly_(), now: Date.now() }; },
+  // فحص للقراءة بس (من غير أي كتابة): بيرجع الحالة والمسافة لنقطة. للاختبار.
+  geoCheck: function (b) {
+    var c = cfg_(), lat = +b.lat, lng = +b.lng, acc = +b.acc;
+    if (!isFinite(lat) || !isFinite(lng)) throw new Error('no_location');
+    if (!isFinite(acc) || acc <= 0) acc = c.maxAcc;
+    if (acc > c.maxAcc) throw new Error('low_accuracy');
+    var poly = poly_(), slack = Math.min(acc, c.maxAcc), d, status;
+    if (poly) { d = edgeDist_(lat, lng, poly); status = (inPoly_(lat, lng, poly) || d <= slack) ? 'in' : 'out'; }
+    else { d = dist_(c.lat, c.lng, lat, lng); status = (d - slack) <= c.radius ? 'in' : 'out'; }
+    return { status: status, dist: Math.round(d), acc: Math.round(acc), mode: poly ? 'polygon' : 'circle' };
+  },
 
   addRecord: function (b) {
     var c = cfg_(), s = findS(b.sessionId);
@@ -289,3 +300,8 @@ function doPost(e) {
   } finally { if (locked) lock.releaseLock(); }
 }
 function setup() { Object.keys(SHEETS).forEach(sheet); return P_().getProperty('SS_ID'); }
+
+// ===== تشغيل / إيقاف المضلع (شغّلهم من المحرر) =====
+// enablePoly: يفعّل المضلع (هامش 25 متر). disablePoly: يرجّع الدايرة القديمة فورًا.
+function enablePoly() { P_().setProperty('POLY', '[[31.269014,32.296892],[31.26664,32.298492],[31.267863,32.299631],[31.268724,32.297926]]'); return P_().getProperty('POLY'); }
+function disablePoly() { P_().deleteProperty('POLY'); return 'circle'; }

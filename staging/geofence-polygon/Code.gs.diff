@@ -1,5 +1,5 @@
 --- /tmp/offline_code.gs	2026-12-01 12:23:21.901757850 +0200
-+++ /tmp/stage/Code.gs	2026-12-01 12:26:38.202290199 +0200
++++ Code.gs	2026-12-01 13:24:03.472256792 +0200
 @@ -32,6 +32,53 @@
    return { lat: +(p.getProperty('LAT') || COLLEGE.lat), lng: +(p.getProperty('LNG') || COLLEGE.lng),
      radius: +(p.getProperty('RADIUS') || DEF_RADIUS), maxAcc: +(p.getProperty('MAXACC') || DEF_MAXACC) };
@@ -54,16 +54,27 @@
  function adminPass_() { return P_().getProperty('ADMIN_PASS') || 'admin123'; }
  function isAdmin_(b) { var p = adminPass_(); return !!p && String(b.adminKey || '') === p; }
  function rad_(d) { return d * Math.PI / 180; }
-@@ -93,7 +140,7 @@
+@@ -93,7 +140,18 @@
      var rows = read('att_Courses').filter(function (r) { return String(r[0]).trim(); });
      return { courses: rows.length ? rows.map(function (r) { return { name: String(r[0]), doctors: String(r[1] || '').split('|').map(function (s) { return s.trim(); }).filter(Boolean) }; }) : DEFAULT_COURSES };
    },
 -  config: function () { return { cfg: cfg_(), now: Date.now() }; },
 +  config: function () { return { cfg: cfg_(), poly: poly_(), now: Date.now() }; },
++  // فحص للقراءة بس (من غير أي كتابة): بيرجع الحالة والمسافة لنقطة. للاختبار.
++  geoCheck: function (b) {
++    var c = cfg_(), lat = +b.lat, lng = +b.lng, acc = +b.acc;
++    if (!isFinite(lat) || !isFinite(lng)) throw new Error('no_location');
++    if (!isFinite(acc) || acc <= 0) acc = c.maxAcc;
++    if (acc > c.maxAcc) throw new Error('low_accuracy');
++    var poly = poly_(), slack = Math.min(acc, c.maxAcc), d, status;
++    if (poly) { d = edgeDist_(lat, lng, poly); status = (inPoly_(lat, lng, poly) || d <= slack) ? 'in' : 'out'; }
++    else { d = dist_(c.lat, c.lng, lat, lng); status = (d - slack) <= c.radius ? 'in' : 'out'; }
++    return { status: status, dist: Math.round(d), acc: Math.round(acc), mode: poly ? 'polygon' : 'circle' };
++  },
  
    addRecord: function (b) {
      var c = cfg_(), s = findS(b.sessionId);
-@@ -113,9 +160,16 @@
+@@ -113,9 +171,16 @@
        else if (dev && String(r[4]) === dev) other = true;
      });
      if (other) throw new Error('device_used');
@@ -82,3 +93,12 @@
      if (mine >= 0) {
        var m = recs[mine];
        if (String(m[9] || 'in') === 'in' || String(m[10]) === '1') {
+@@ -235,3 +300,8 @@
+   } finally { if (locked) lock.releaseLock(); }
+ }
+ function setup() { Object.keys(SHEETS).forEach(sheet); return P_().getProperty('SS_ID'); }
++
++// ===== تشغيل / إيقاف المضلع (شغّلهم من المحرر) =====
++// enablePoly: يفعّل المضلع (هامش 25 متر). disablePoly: يرجّع الدايرة القديمة فورًا.
++function enablePoly() { P_().setProperty('POLY', '[[31.269014,32.296892],[31.26664,32.298492],[31.267863,32.299631],[31.268724,32.297926]]'); return P_().getProperty('POLY'); }
++function disablePoly() { P_().deleteProperty('POLY'); return 'circle'; }
